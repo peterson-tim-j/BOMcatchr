@@ -36,9 +36,14 @@ To calculate the ET, all of the required inputs for the calculation ET must also
 \code{c('tmax', 'tmin', 'precip', 'vprp_3pm', 'solarrad', 'et')}. Any or all of the defaults are available. The default \code{''} and this will result in
 all of the variables in the netCDF file and provided by \code{rownames(BOMcatchr::grid_summary(ncdfFilename))}.}
 
-\item{vars_derived}{TO DO}
+\item{vars_derived}{list of lists providing the function name and inputs for derived variables. Each derived variable is calculated at each grid cell
+and the subsequent spatial and temporal aggregation is applied, the same as is applied to \code{vars}. The first input must be a character string
+for the function name. The latter inputs are those in addition to the required \code{vars} for the function, the time points being extract,
+the latitude and longitude of grid cell and the land surface elevation of the grid cell. See Details for the built-in derived functions. User-defined
+functions can be input. If creating a user-defined function then it must receive the vectors of the extracted \code{vars} data at
+one grid cell and return an equal length vector of the derived variable. Some error checking is provided by the package.}
 
-\item{locations}{is either an output \code{terraa::vect} onjhect from \code{\link{extract_locations}}, the full file name to an ESRI shape file of points or polygons (latter assumed to be catchment boundaries) or a shape file
+\item{locations}{is either an output \code{terraa::vect} object from \code{\link{extract_locations}}, the full file name to an ESRI shape file of points or polygons (latter assumed to be catchment boundaries) or a shape file
 already imported using readShapeSpatial(). Either way the shape file must be in long/lat (i.e. not projected), use the EPSG:4283 datum (i.e. GDA94), and the first column must be a unique ID.}
 
 \item{temporal.timestep}{character string for the time step of the output data. The options are \code{daily}, \code{weekly}, \code{monthly}, \code{quarterly},
@@ -89,24 +94,45 @@ When \code{locations} are points, the returned variable is a data.frame containi
 extract_data extracts the gridded climate data for each point or polygon using user-defined metrics and time-steps.
 }
 \details{
-Daily data is extracted and can be aggregated to a weekly, monthly, quarterly, annual or a user-defined timestep using a user-defined function
-(e.g. sum, mean, min, max as defined by \code{temporal.fn.outer}). The temporally aggregated data at each grid cell is then used to derive the spatial
-mean or the spatial variance (or any other function as defined by \code{spatial.fn}).
-
-The calculation of the spatially weighted estimates uses (i) the fraction of each grid cell within, say, the catchment polygon and (ii) are area
-of each grid cell, which changes with longitude, divided by the mean area. Specifically, the fractional area of each grid cell is multiplied
-by the scaled area.
-
-The variance calculation (or user defined function) does not use the fractional weight of the grid cell and returns NA if there are <2 grid cells in the catchment boundary.
-Prior to the spatial aggregation, evapotranspiration (ET) can also calculated; after which, say, the mean and
-variance of the evaporation can be calculated.
-
 The data extraction will by default be undertaken from 1/1/1900 to yesterday, else the minimum date range from all of the variables to be extracted.
 
-The ET can be calculated using one of eight methods at a user defined calculation time-step; that is the \code{ET.timestep} defines the
-time step at which the estimates are derived and differs from the output timestep as defined by \code{temporal.fn.outer}). When \code{ET.timestep} is monthly or annual then
-the ET estimate is linearly interpolated to a daily time step (using zoo:na.spline()) and then constrained to >=0. In calculating ET, the input data
-is pre-processed using Evapotranspiration::ReadInputs() such that missing days, missing entries and abnormal values are interpolated
+Data is extracted and can be aggregated to a weekly, monthly, quarterly, annual or a user-defined timestep using a user-defined function
+(e.g. sum, mean, min, max as defined by \code{temporal.fn.outer}). The temporally aggregated data at each grid cell is then used to derive the spatial
+mean or the spatial variance (or any other function as defined by \code{spatial.fn}). See the vignettes for detailed examples.
+
+The calculation of the spatially weighted estimates uses (i) the fraction of each grid cell within, say, the catchment polygon and (ii) the area
+of each grid cell (which changes with longitude) divided by the mean area. The fractional area of each grid cell within the polygon is then multiplied
+by the scaled area of the grid cell. The variance calculation (or user-defined function) does not use the fractional weight of the grid cell and
+returns NA if there are <2 grid cells in the catchment boundary.
+
+Also, when "locations" are points (not polygons), then the netCDF grids are interpolate using the \code{interp.method} method.
+
+The derived variables are calculated at each grid cell and spatially and temporally aggregated like \code{vars}. Below is a description
+of inbuilt derived functions and the input list item for \code{vars_derived}. See the vignettes for detailed examples.
+\itemize{
+ \item{Hargreaves-Samani formulation for estimating reference crop evapotranspiration. Add the following to the list:
+ \code{ list( FUN = 'ET_HargreavesSamani', ET_missing_method = 'DoY average', ET_abnormal_method = 'DoY average', ET_constants = constants, ET_timestep = 'daily')}.}
+ \item{Jensen-Haise formulation for estimating potential evapotranspiration. Add the following to the list:
+ \code{ list( FUN = 'ET_JensenHaise', ET_missing_method = 'DoY average', ET_abnormal_method = 'DoY average', ET_constants = constants, ET_timestep = 'daily')}.}
+ \item{Makkink formulation for estimating reference crop evapotranspiration. Add the following to the list:
+ \code{ list( FUN = 'ET_Makkink', ET_missing_method = 'DoY average', ET_abnormal_method = 'DoY average', ET_constants = constants, ET_timestep = 'daily')}.}
+ \item{McGuinness-Bordne formulation for estimating potential evapotranspiration. Add the following to the list:
+ \code{ list( FUN = 'ET_McGuinnessBordne', ET_missing_method = 'DoY average', ET_abnormal_method = 'DoY average', ET_constants = constants, ET_timestep = 'daily')}.}
+ \item{Turc formulation for estimating reference crop evapotranspiration. Add the following to the list:
+ \code{ list( FUN = 'ET_Turc', ET_missing_method = 'DoY average', ET_abnormal_method = 'DoY average', ET_constants = constants, ET_timestep = 'daily')}.}
+ \item{Morton CRAE formulation for estimating potential evapotranspiration, wet-environment areal evapotranspiration and
+ actual areal evapotranspiration. Add the following to the list to calculate the default wet areal ET :
+ \code{ list( FUN = 'ET_MortonCRAE', ET_Mortons_est = 'wet areal ET', ET_missing_method = 'DoY average', ET_abnormal_method = 'DoY average', ET_constants = constants, ET_timestep = 'monthly')}.}
+ \item{Morton CRWE formulation for estimating potential evapotranspiration or shallow lake evaporation.
+ Add the following to the list to calculate the default shallow lake ET:
+ \code{ list( FUN = 'ET_MortonCRWE', ET_Mortons_est = 'shallow lake ET', ET_missing_method = 'DoY average', ET_abnormal_method = 'DoY average', ET_constants = constants, ET_timestep = 'monthly')}.}
+}
+
+The derived ET variables are calculated at a user defined calculation time-step; that is the \code{ET.timestep} defines the
+time step at which the estimates are derived and this differs from the output timestep as defined by \code{temporal.fn.outer}). When \code{ET.timestep} is monthly or annual then
+the ET estimate is linearly interpolated to a daily time step (using zoo:na.spline()) and then constrained to >=0.
+
+In calculating ET, the input data is pre-processed using Evapotranspiration::ReadInputs() such that missing days, missing entries and abnormal values are interpolated
 (by default) with the former two interpolated using the "DoY average", i.e. replacement with same day-of-the-year average. Additionally, when solar
 radiation is required for the ET function, data is only available from 1/1/1990. To derive ET values <1990, the average solar radiation for each day of the year from
 1/1/990 to "extractTo" is derived (i.e. 365 values) and then applied to each day prior to 1990. Importantly, in this situation the estimates of ET <1990
@@ -114,15 +140,10 @@ are dependent upon the end date extracted. Re-running the estimation of ET with 
 prior to 1990.
 
 Some measures of ET require land surface elevation. Here, elevation at the centre of each 0.05 degree grid cell is obtained using the \code{elevatr} package, which here uses data from the
-Amazon Web Service AWS Open Data Terrain Tiles. The data sources change with the user set \code{DEM.res} zoom. The options are
+Amazon Web Service (AWS) Open Data Terrain Tiles. The data sources change with the user set \code{DEM.res} zoom. The options are
 1 to 15. The default of 10 is reasonably computationally efficient and has a resolution of about 108 m, with is acceptable
 given the 0.05 degree resolution of the BOM source data grids equates to about 5 km x 5 km.
 For details see \url{https://github.com/tilezen/joerd/blob/master/docs/data-sources.md}
-
-Also, when "locations" is points (not polygons), then the netCDF grids are interpolate using bilinear interpolation of
-the closest 4 grid cells.
-
-Lastly, data is extracted for all time points and no temporal infilling is undertaken if the grid cells are blank.
 }
 \examples{
 # The example shows how to extract and save data.
