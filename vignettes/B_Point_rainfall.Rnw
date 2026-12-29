@@ -69,7 +69,7 @@ st = extract_locations('state',id=NA)
 
 terra::plot(st)
 terra::plot(coords, , col='red',add=T)
-terra::text(coords, labels=coords$site_ID, halo=TRUE, jitter = 10)
+terra::text(coords, labels=coords$site_ID, halo=TRUE, jitter = 20)
 
 terra::add_legend('bottomleft',
                   legend = c('States and Territories', 'Weather gauge'),
