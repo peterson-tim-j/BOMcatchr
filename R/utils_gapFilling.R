@@ -46,9 +46,10 @@
       } else if (!all( form_varnames_RHS %in% vars)) {
         ind <- !(form_varnames_RHS %in% vars)
         vars_missing <- form_varnames_RHS[ind]
-        .pretty_stop(paste('The right side of the infill formula for', frm_name,
-                         'includes the following variable(s) that are not extracted and not "months" or "quarters":',
-                         paste(vars_missing, collapse = ', ')))
+        message(paste('NOTE: The infill formula for', frm_name, 'is being skipped because it',
+                      'includes the following variable(s) that are not extracted:',
+                      paste(vars_missing, collapse = ', ')))
+        frm <- NA
       }
     }
   }
@@ -69,9 +70,8 @@
         is_valid  <- is_valid & eval(eval_expr, envir = data)
       },
       error = function(e) {
-        warning(paste('The anomaly checking for the variable', ivar,' failed and is being skipped.\n',
-                      'The failing expression is:',iexpr),
-                immediate. = T)
+        message(paste('NOTE: The anomaly checking for the variable', ivar,' failed and is being skipped.\n',
+                      'The failing expression is:',iexpr))
       }
       )
     }
@@ -119,9 +119,8 @@
         }
       },
       error = function(e) {
-        warning(paste('The infilling for the variable', ivar,' failed and is being skipped.\n',
-                      'The failing expression is:',deparse1(form_ivar)),
-                immediate. = T)
+        message(paste('NOTE: The infilling for the variable', ivar,' failed and is being skipped.\n',
+                      'The failing expression is:',deparse1(form_ivar)))
       }
       )
     }
