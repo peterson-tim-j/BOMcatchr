@@ -39,14 +39,16 @@
   des.file.name = file.path(workingFolder, paste(data.type.label, datestring,'.', ivar.url.ext, sep=''))
 
   # Download the zip file
-  didFail = 1
   didFail = tryCatch({
     bin.data = RCurl::getBinaryURL(url)
     fid <- file(des.file.name, "wb")
     writeBin(bin.data, fid)
     close(fid)
-    didFail = 0
-  },error = function(cond) {return(1)})
+    return(0)
+  },error = function(cond) {
+      return(1)
+    }
+  )
 
   return(list(file.name=des.file.name, didFail=didFail))
 }

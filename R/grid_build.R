@@ -251,38 +251,51 @@ grid_build <- function(
   message('... Testing downloading of each variable.')
   for (ivar in vars.2modify) {
     message(paste('    Testing',ivar,'grid data.'))
-    destFile <- .grid_download(vars.all[ivar,]$data.URL,
-                              vars.all[ivar,]$data.file.extension,
-                              vars.all[ivar,]$data.file.format,
-                              vars.all[ivar,]$time.step,
-                              ivar,
-                              workingFolder,
-                              filedate_str)
+    tryCatch({
+      destFile <- .grid_download(vars.all[ivar,]$data.URL,
+                                 vars.all[ivar,]$data.file.extension,
+                                 vars.all[ivar,]$data.file.format,
+                                 vars.all[ivar,]$time.step,
+                                 ivar,
+                                 workingFolder,
+                                 filedate_str)
+      },
+      error = function(e) {
+        .pretty_stop('File download failed. Try another variable or check the URL input to vars.sourceData.')
+      }
+    )
+
 
     # Get the grid geometry
-    headerData <- .grid_read(destFile$file.name,
-                            vars.all[ivar,]$data.file.format,
-                            only.header=T)
-    gridgeo[ivar,]$nCols  <- headerData$nCols
-    gridgeo[ivar,]$nRows  <- headerData$nRows
-    gridgeo[ivar,]$SWLong <- headerData$SWLong
-    gridgeo[ivar,]$SWLat  <- headerData$SWLat
-    gridgeo[ivar,]$DPixel <- headerData$DPixel
-    gridgeo[ivar,]$nodata <- headerData$nodata
-    gridgeo[ivar,]$has.geom = TRUE;
+    tryCatch({
+      headerData <- .grid_read(destFile$file.name,
+                               vars.all[ivar,]$data.file.format,
+                               only.header=T)
+      gridgeo[ivar,]$nCols  <- headerData$nCols
+      gridgeo[ivar,]$nRows  <- headerData$nRows
+      gridgeo[ivar,]$SWLong <- headerData$SWLong
+      gridgeo[ivar,]$SWLat  <- headerData$SWLat
+      gridgeo[ivar,]$DPixel <- headerData$DPixel
+      gridgeo[ivar,]$nodata <- headerData$nodata
+      gridgeo[ivar,]$has.geom = TRUE;
 
-    # Add ellipsoid CRS from grid_sources()
-    gridgeo[ivar,]$ellipsoid.crs = vars.all[ivar,]$ellipsoid.crs
+      # Add ellipsoid CRS from grid_sources()
+      gridgeo[ivar,]$ellipsoid.crs = vars.all[ivar,]$ellipsoid.crs
 
-    # Add time step for variable
-    gridgeo[ivar,]$time.step = vars.all[ivar,]$time.step
+      # Add time step for variable
+      gridgeo[ivar,]$time.step = vars.all[ivar,]$time.step
 
-    # Add string for time origin
-    gridgeo[ivar,]$time.datum = paste( gridgeo[ivar,]$time.step, "since 1900-01-01 00:00:00.0 -0:00")
+      # Add string for time origin
+      gridgeo[ivar,]$time.datum = paste( gridgeo[ivar,]$time.step, "since 1900-01-01 00:00:00.0 -0:00")
 
-    # Delete downloaded file.
-    if (file.exists(destFile$file.name) && !keepFiles)
-      file.remove(destFile$file.name)
+      # Delete downloaded file.
+      if (file.exists(destFile$file.name) && !keepFiles)
+        file.remove(destFile$file.name)
+    },
+    error = function(e) {
+      .pretty_stop('Reading in the data file failed. Try another variable, check the contents of the downloaded file or check the URL input to vars.sourceData.')
+    }
+    )
   }
 
   # Identify the unique grid dimensions and assign grid
@@ -696,7 +709,6 @@ grid_build <- function(
       datestring<-format(timepoints2Update[i], "%Y%m%d")
 
       # Download data
-      var.failed = 1
       destFile <- .grid_download(ivar.url,
                                 ivar.url.ext,
                                 ivar.file.ext,
@@ -706,9 +718,8 @@ grid_build <- function(
                                 datestring)
 
       # Read in grid and add to netCDF file
-      if (destFile$didFail == 0 && file.exists(destFile$file.name)) {
-
-        tryCatch({
+      if (destFile$didFail == 0 && file.exists(destFile$file.name) && file.size(destFile$file.name) > 1E4) {
+        var.failed <- tryCatch({
           # Read in downloaded grid, number stations and creation date
           grid.tmp <- .grid_read(destFile$file.name,
                                 ivar.file.ext,
@@ -754,12 +765,16 @@ grid_build <- function(
                               count = 1,
                               na.mode=1)
 
-          buildSummary[[ ivar.timestep ]][i, ivar] = 1
-
+          FALSE
         },error = function(cond) {
+          TRUE
+        })
+        if (var.failed == T) {
           buildSummary[[ ivar.timestep ]][i, ivar] = -2
           has_errors = T
-        })
+        } else
+          buildSummary[[ ivar.timestep ]][i, ivar] = 1
+
       } else {
         buildSummary[[ ivar.timestep ]][i, ivar] = -1
         has_errors = T
