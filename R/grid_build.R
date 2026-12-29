@@ -248,7 +248,8 @@ grid_build <- function(
                        time.step = rep(NA,nvars),
                        time.datum = rep(NA,nvars),
                        row.names = vars)
-  message('... Testing downloading of each variable.')
+  message('... Testing downloading of each variable time point 01/01/2010.')
+  msg_suffix = 'Try another variable, check the URL input to vars.sourceData or visit the URL within a browser to confirm the file can be manually downloaded.'
   for (ivar in vars.2modify) {
     message(paste('    Testing',ivar,'grid data.'))
     tryCatch({
@@ -261,10 +262,17 @@ grid_build <- function(
                                  filedate_str)
       },
       error = function(e) {
-        .pretty_stop('File download failed. Try another variable or check the URL input to vars.sourceData.')
+        .pretty_stop(paste('File download failed.', msg_suffix))
       }
     )
 
+    # Check downloaded file is likely to be as expected.
+    if (destFile$didFail != 0)
+      .pretty_stop(paste('File download was unsuccessful.', msg_suffix))
+    if (!file.exists(destFile$file.name))
+      .pretty_stop(paste('File download failed because the local file does not exist.', msg_suffix))
+    if (file.size(destFile$file.name) <= 1E4)
+      .pretty_stop(paste('File download failed because the downloaded file size is too small to be valid (is < 10KB).', msg_suffix))
 
     # Get the grid geometry
     tryCatch({

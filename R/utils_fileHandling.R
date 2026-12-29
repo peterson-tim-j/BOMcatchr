@@ -44,10 +44,10 @@
     fid <- file(des.file.name, "wb")
     writeBin(bin.data, fid)
     close(fid)
-    return(0)
+    0
   },error = function(cond) {
-      return(1)
-    }
+    1
+  }
   )
 
   return(list(file.name=des.file.name, didFail=didFail))
