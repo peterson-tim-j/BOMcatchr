@@ -18,6 +18,18 @@
 #'
 #' Also, when "locations" are points (not polygons), then the netCDF grids are interpolate using the \code{interp.method} method.
 #'
+#' Anomalies and data gaps in the extracted data are identified and handled using
+#' the methods defined by the input \code{infilling.options}. The default options
+#' provided by the function \code{extract_infill_options} detail the criteria for
+#' non-anomalous data the formula used for infilling gaps and back-casting beyond
+#' the start of the observational record. Only extracted data is used to make infill
+#' estimates, not prior infilled values. If the extracted data required for an
+#' infilling formula does not exist at a time point, then the time point will be
+#' infilled using the time-averaging infilling method defined by the input \code{other}.
+#' To not check a variable for anomalies, remove the variable from the list in
+#' \code{$anomalies}. To not infill a variable remove it and \code{other} from
+#' the list.
+#'
 #' The derived variables are calculated at each grid cell and spatially and temporally aggregated like \code{vars}. Below is a description
 #' of inbuilt derived functions and the input list item for \code{vars_derived}. See the vignettes for detailed examples.
 #' \itemize{
@@ -39,16 +51,16 @@
 #'  \code{ list( FUN = 'ET_MortonCRWE', ET_Mortons_est = 'shallow lake ET', ET_missing_method = 'DoY average', ET_abnormal_method = 'DoY average', ET_constants = constants, ET_timestep = 'monthly')}.}
 #' }
 #'
-#' The derived ET variables are calculated at a user defined calculation time-step; that is the \code{ET.timestep} defines the
-#' time step at which the estimates are derived and this differs from the output timestep as defined by \code{temporal.fn.outer}). When \code{ET.timestep} is monthly or annual then
-#' the ET estimate is linearly interpolated to a daily time step (using zoo:na.spline()) and then constrained to >=0.
-#'
 #' In calculating ET, the input data is pre-processed using Evapotranspiration::ReadInputs() such that missing days, missing entries and abnormal values are interpolated
 #' (by default) with the former two interpolated using the "DoY average", i.e. replacement with same day-of-the-year average. Additionally, when solar
 #' radiation is required for the ET function, data is only available from 1/1/1990. To derive ET values <1990, the average solar radiation for each day of the year from
 #' 1/1/990 to "extractTo" is derived (i.e. 365 values) and then applied to each day prior to 1990. Importantly, in this situation the estimates of ET <1990
 #' are dependent upon the end date extracted. Re-running the estimation of ET with a later extractTo data will change the estimates of ET
 #' prior to 1990.
+#'
+#' The derived ET variables are calculated at a user defined calculation time-step; that is the \code{ET.timestep} defines the
+#' time step at which the estimates are derived and this differs from the output timestep as defined by \code{temporal.fn.outer}). When \code{ET.timestep} is monthly or annual then
+#' the ET estimate is linearly interpolated to a daily time step (using zoo:na.spline()) and then constrained to >=0.
 #'
 #' Some measures of ET require land surface elevation. Here, elevation at the centre of each 0.05 degree grid cell is obtained using the \code{elevatr} package, which here uses data from the
 #' Amazon Web Service (AWS) Open Data Terrain Tiles. The data sources change with the user set \code{DEM.res} zoom. The options are
@@ -62,9 +74,7 @@
 #' @param vars is a vector of variables names to extract. The available variables are: daily daily maximum temperature, minimum temperature,
 #' daily precipitation, daily precipitation root-mean-square-error (RMSE), monthly precipitation, daily 9am and 3pm vapour pressure grids and
 #' daily solar radiation and evapotranspiration. The input vector for these options are \code{c('tmax', 'tmin', 'precip', 'precip.RMSE', 'precip.monthly',
-#' 'vprp_9am', 'vprp_3pm', 'solarrad', 'et')}. Importantly, the input \code{et} is calculated from the available gridded data (see \code{ET.} inputs below).
-#' To calculate the ET, all of the required inputs for the calculation ET must also be extracted (i.e. the input for such would generally be
-#' \code{c('tmax', 'tmin', 'precip', 'vprp_3pm', 'solarrad', 'et')}. Any or all of the defaults are available. The default \code{''} and this will result in
+#' 'vprp_9am', 'vprp_3pm', 'solarrad')}. The default \code{''} and this will result in
 #' all of the variables in the netCDF file and provided by \code{rownames(BOMcatchr::grid_summary(ncdfFilename))}.
 #' @param vars_derived list of lists providing the function name and inputs for derived variables. Each derived variable is calculated at each grid cell
 #' and the subsequent spatial and temporal aggregation is applied, the same as is applied to \code{vars}. The first input must be a character string
@@ -86,17 +96,8 @@
 #' the spatial data is returned. The default is \code{var}.
 #' @param interp.method character string defining the method for interpolating the gridded data (see \code{terra::extract}). The options are: \code{'simple'}, \code{'bilinear'} and \code{''}. The default
 #' is \code{''}. This will set the interpolation to \code{'simple'} when \code{locations} is a polygon(s) and to \code{'bilinear'} when \code{locations} are points.
-#' @param missing.method three character vector for the settings to fill gaps in the source data. The three inputs control the following.
-#' # 1) the infilling of small holes in the source grids using focal(), which takes the mean of the non-NA surrounding grid cells. The user input controls the maximum hole size filled, in
-#' units of number of grid cells. Where the hole is greater than the input, a gap within the hole will remain. The default maximum hole size infilled is 5x5 grid cells.
-#' 2) Gaps that remain after the hole infilling, or time steps with no observations, are interpolated over time. Only gaps with observations prior to the gap are interpolated.
-#' The interpolation method is user-defined and includes \code{'constant'}, \code{'linear'}, \code{'fmm'}, \code{'periodic'}, \code{'natural'}, \code{'monoH.FC'} and \code{'hyman'}.
-#' The default is \code{'linear'}. See \code{\link[stats]{approx}} and \code{\link[stats]{splinefun}} for details. 3) Gaps that remain (often due to the extraction date being prior to the
-#' start of the observation record of a variable) are estimated from, say, the mean for each day of the year. Specifically, the extracted observed data is
-#' allocated to each calender day. If, say, there are ten years of daily data then each day of the year will have ten observations. All gaps of the same corresponding calender day
-#' will then be assigned a value from a user-defined function from these observations (NB: when only one observed value exists for the day, then the observed value is returned).
-#' The default function is \code{mean}. Other standard functions (e.g. \code{median}) or user defined functions can be used.
-#' The default for this input is \code{c('5', 'linear', 'mean')}. All gap filling method can be turned off with the input \code{c('0', '', '')}, which is useful to identify the interpolated data points.
+#' @param infilling.options named list defining the settings to identify anomalies in the source data and infill the gaps and anomalies using formula or averages.
+#' The default is given by the function \code{extract_infill_options}.
 #' @param DEM.res is the zoom resolution for the land surface elevation and is required to calculate the ET. \code{elevatr} package is used to extract elevation (metres) from
 #' AWS Open Data Terrain Tiles. This input controls the zoom resolution. Higher values increase accuracy, but are significantly slower. See details. Default is 10.
 #' @param force_HDD force large matrix to be off RAMM and on the HDD, using \code{bigmemory::big.matrix()}. This is included only for package testing. Default is \code{FALSE}.
@@ -116,7 +117,7 @@
 #' \code{\link{grid_ages}} for summarising the dates the gridded data was created by the BoM and downloaded, and what needs updating.
 #' \code{\link{extract_nstations}} for extracting the number of weather stations used at each time point to create the grids.
 #' \code{\link{extract_locations}} to get spatial data of catchment boundaries, rivers, etc.
-#'
+#' \code{\link{extract_infill_options}} for details of the data error handling.
 #' @examples
 #' # The example shows how to extract and save data.
 #' #---------------------------------------
@@ -172,7 +173,7 @@ extract_data <- function(
     temporal.fn.inner = 'mean',
     spatial.fn = 'var',
     interp.method = '',
-    missing.method = c('5', 'linear', 'mean'),
+    infilling.options = extract_infill_options(),
     DEM.res = 10,
     force_HDD = F)  {
 
@@ -265,7 +266,8 @@ extract_data <- function(
     temporal.timestep = 'period'
 
   } else if (!any(which(temporal.timestep.options == temporal.timestep))) {
-    .pretty_stop(cat('When temporal.timestep is a character string, it must be one of the following:', temporal.timestep.options))
+    .pretty_stop(paste('When temporal.timestep is a character string, it must be one of the following:',
+                       paste(temporal.timestep.options, , collapse=', ')))
   }
 
   # Check time step is appropriate for monthly source data - if to be extracted
@@ -279,25 +281,31 @@ extract_data <- function(
   if (!is.character(temporal.fn.outer) &&
       !is.function(temporal.fn.outer)  &&
       !is.na(temporal.fn.outer))
-    .pretty_stop(cat(paste('The input temporal.fn.outer must be a character string to a package built-in function,',
-                           'a user-defined function or NA. The built-in functions are:'),base.agg.fun.inner))
+    .pretty_stop(paste('The input temporal.fn.outer must be a character string to a package built-in function,',
+                       'a user-defined function or NA. The built-in functions are:',
+                       paste(base.agg.fun.inner, collapse=', ')))
   if (is.character(temporal.fn.outer) && !any(temporal.fn.outer %in% base.agg.fun.outer))
-    .pretty_stop(cat('When temporal.fn.outer is a character string, it must be one of following recognised package built-in functions:', base.agg.fun.outer))
+    .pretty_stop(paste('When temporal.fn.outer is a character string, it must be one of following recognised package built-in functions:',
+                       paste(base.agg.fun.outer, collapse=', ')))
   if (!is.character(temporal.fn.outer) &&
       !is.function(temporal.fn.outer)  &&
       !is.na(temporal.fn.outer))
-    .pretty_stop(cat(paste('The input temporal.fn.outer must be a character string to a package built-in function name',
-                      'or a user-defined function or NA. The recognised package built-in functions:'), base.agg.fun.outer))
+    .pretty_stop(paste('The input temporal.fn.outer must be a character string to a package built-in function name',
+                      'or a user-defined function or NA. The recognised package built-in functions:',
+                      paste(base.agg.fun.outer, collapse=', ')))
   if (is.character(temporal.fn.outer) && !any(temporal.fn.outer %in% base.agg.fun.outer))
-    .pretty_stop(cat('When temporal.fn.outer is a character string, it must be one of following recognised package built-in functions:', base.agg.fun.outer))
+    .pretty_stop(paste('When temporal.fn.outer is a character string, it must be one of following recognised package built-in functions:',
+                       paste(base.agg.fun.outer, collapse=', ')))
 
   if (!is.character(temporal.fn.inner) &&
       !is.function(temporal.fn.inner)  &&
       !is.na(temporal.fn.inner))
-    .pretty_stop(cat(paste('The input temporal.fn.outer must be a character string to a package built-in function,',
-                           'a user-defined function or NA. The built-in functions are:'),base.agg.fun.inner))
+    .pretty_stop(paste('The input temporal.fn.outer must be a character string to a package built-in function,',
+                       'a user-defined function or NA. The built-in functions are:',
+                       paste(base.agg.fun.inner, collapse=', ')))
   if (is.character(temporal.fn.inner) && !any(base.agg.fun.inner %in% temporal.fn.inner))
-    .pretty_stop(cat('When temporal.fn.inner is a character string, it must be one of following recognised package built-in functions:', base.agg.fun.inner))
+    .pretty_stop(paste('When temporal.fn.inner is a character string, it must be one of following recognised package built-in functions:',
+                       paste(base.agg.fun.inner, collapse=', ')))
 
   if (!is.function(temporal.fn.outer) && is.na(temporal.fn.outer) &&
       !is.function(temporal.fn.inner) && is.na(temporal.fn.inner))
@@ -417,12 +425,12 @@ extract_data <- function(
 
   # Check projection of locations
   if (is.na(terra::crs(locations, proj=T))) {
-    message('WARNING: The projection string of the locations is NA. Setting to +proj=longlat +datum=GDA94 (i.e. EPSG:4283).')
+    message('NOTE: The projection string of the locations is NA. Setting to +proj=longlat +datum=GDA94 (i.e. EPSG:4283).')
     terra::crs(locations) <- 'EPSG:4283'
   }
   if (terra::crs(locations, describe=T)$code != '4283') {
-    message('WARNING: The projection string of the locations does not appear to be "+proj=longlat +datum=GDA94" (i.e. EPSG:4283).')
-    message('         Attempting to transform coordinates to EPSG:4283 ...')
+    message('NOTE: The projection string of the locations does not appear to be "+proj=longlat +datum=GDA94" (i.e. EPSG:4283).')
+    message('      Attempting to transform coordinates to EPSG:4283 ...')
     locations = terra::project(locations, y = 'EPSG:4283')
   }
 
@@ -453,29 +461,26 @@ extract_data <- function(
   names(interp.method.vars) = vars
 
   # Check infilling user inputs.
-  missing.method.interpOptions = c('', 'constant','linear', 'fmm', 'periodic', 'natural', 'monoH.FC', 'hyman')
-  if (!is.character(missing.method) || length(missing.method)!=3)
-    .pretty_stop('missing.method must be a string vector of length 3')
-  if (is.na(missing.method[1]) || as.numeric(missing.method[1])<0)
-    .pretty_stop('missing.method element 1 must be a number (as a string) >=0.')
-  if (!any(missing.method.interpOptions == missing.method[2]))
-    .pretty_stop('missing.method element 2 must be one of the specified interpolation options or "".')
-  if (is.na(missing.method[3]) || !is.character(missing.method[3]))
-    .pretty_stop('missing.method element 3 must be a function name as a string.')
-  if (missing.method[3] != '') {
-    gapsfunction <- get(missing.method[3])
-    gapsfunction.data <- stats::runif(10,-10,10)
-    simpleError('Gap infill function failed test using input of runif(10,-10,10). Check the missing.method element 3 function.',
-                gapsfunction(gapsfunction.data))
-    if (!is.numeric(gapsfunction(gapsfunction.data)) && length(gapsfunction(gapsfunction.data))!=1)
-      .pretty_stop('Gap infill function failed test using input of runif(10,-10,10). Check that the missing.method element 3 function returns a scaler number.')
-    rm('gapsfunction')
-    rm('gapsfunction.data')
-  }
+  #---------------
 
-  # If gap filling it turned off, then ET cannot be calculated.
-  if ( missing.method[2] == '' && has_vars_derived)
-    .pretty_stop('The derived variables (e.g. ET functions) cannot be calculated when gap interpolation is off. Change missing.method[2] to an accepted method other than "".')
+  # Check list input.
+  infilling.options.default = eval(formals(extract_data)[["infilling.options"]])
+  if (!is.list(infilling.options) || length(infilling.options)> length(infilling.options.default))
+    .pretty_stop('infilling.options must be a list vector of length less than or equal to the default.')
+  if( any( !(names(infilling.options) %in% names(infilling.options.default)) ))
+    .pretty_stop('infilling.options list contains item names that are not accepted. Please check inputs.')
+
+  # Check each infilling formula are valid (including the default 'other' option)
+  for (ivar in names(infilling.options))
+    infilling.options[[ivar]] <-  .check_infill_options(vars, ivar, infilling.options[[ivar]])
+
+  # Remove invalid settings, as defined by being set to NA from .check_infill_options()
+  infilling.options <- Filter(function(x) !(length(x) == 1 && is.na(x)), infilling.options)
+
+  # If gap filling it turned off, then derived variables cannot be calculated.
+  if (infilling.options$other=='' && has_vars_derived)
+    .pretty_stop('The derived variables (e.g. ET functions) cannot be calculated when the gap infilling is off. Change the infilling.options inputs to valid inputs.')
+  #---------------
 
   # Check if the spatial data should be returned or analysed.
   do.spatial.analysis=F
@@ -493,14 +498,14 @@ extract_data <- function(
   message('Extraction data summary:')
   message(paste('    NetCDF climate data exists from', ncdf.dataFrom,'to', ncdf.dataTo));
   if (extractFrom < ncdf.dataFrom) {
-    message('    WARNING: The extraction start date is prior to the earliest data start date.');
-    message('             Dates are adjusted accordingly.');
-    message('             Consider extending the existing date range using grid_build()');
+    message('    NOTE: The extraction start date is prior to the earliest data start date.');
+    message('          Dates are adjusted accordingly.');
+    message('          Consider extending the existing date range using grid_build()');
   }
   if (extractTo > ncdf.dataTo) {
-    message('    WARNING: The extraction end date is after to the latest data end date.');
-    message('             Dates are adjusted accordingly.');
-    message('             Consider extending the existing date range using grid_build()');
+    message('    NOTE: The extraction end date is after to the latest data end date.');
+    message('          Dates are adjusted accordingly.');
+    message('          Consider extending the existing date range using grid_build()');
   }
 
   # Limit the extraction time points to the data range
@@ -779,6 +784,12 @@ extract_data <- function(
       j = grep('w', colnames(adj_cells))
       adj_weights =  adj_cells[, j]
 
+      if (ncells==1) {
+        adj_icols = matrix(adj_icols, nrow=1 )
+        adj_irows = matrix(adj_irows, nrow=1 )
+        adj_weights =  matrix(adj_weights, nrow=1 )
+      }
+
       # Loop through each ind time point of variable and get data from all adjacent
       # cells to each required point. Get the cell values and apply weights, effectively
       # doing the bilinear interpolation.
@@ -831,50 +842,59 @@ extract_data <- function(
     return(total_nas)
   }
 
-  # The source data can have the following types of gaps:
-  # 1. Missing a few clustered grid cells
-  # 2. Entire day of observations missing, often nationally
-  # 3. Date of gap is prior to the given observation type starting (eg solar radiation starts from 1/1/1990)
-  #
-  # Below outlines how each type of gap is handled.
-  # 1. A few grid cells: infill using raster:focal moving average. These are handled within .extract_point_data().
-  # 2. Entire day missing: linear interpolation over time when only a 1-2 days are missing.
-  # 3. Prior to first obs: Apply the average for each day from the observational record within the dates extracted.
+  # Identify anomalies and then infill using formula. Then infill remaining NAs
+  # using time average results.
+  # --------------
   message('... Infilling data gaps by interpolating over time, then back-filling.')
   infill.summary.df = data.frame(pre.filled = rep(NA, nvars),
-                                 post.time.interpolated = rep(NA, nvars),
-                                 post.backfilling = rep(NA, nvars),
+                                 post.anomalies = rep(NA, nvars),
+                                 post.infilling = rep(NA, nvars),
+                                 post.remaining.anomalies = rep(NA, nvars),
+                                 post.infilling.timeavg = rep(NA, nvars),
                                  row.names = vars
                                  )
   infill.summary.df$pre.filled = sapply(data.brick, num.NAs)
-  if (missing.method[2] != '') {
-    message('   ... Linearly interpolating gaps.')
-    data.brick = mapply(.do_interpolation,
-                        data.brick,
-                        time.points = timepoints2Extract,
-                        MoreArgs = list(method=missing.method[2]),
-                        SIMPLIFY = F
-    )
-    infill.summary.df$post.time.interpolated = sapply(data.brick, num.NAs)
-  } else {
-    message('   ... Skipping linear interpolation of gaps.')
-  }
 
-  # Now do the back filling
-  if (missing.method[3] != '') {
-    message('   ... Backfilling dates prior to the start of observations (if required).')
-    data.brick = mapply(.do_backfilling,
+  # Remove anomalies.
+  if ('anomalies' %in% names(infilling.options)) {
+    message('   ... Removing data anomalies.')
+      data.brick  <- .remove_anomalies(data.brick, time.points, infilling.options$anomalies)
+  } else
+    message('   ... Skipping removal of anomalies (because "anomalies" not listed in infilling.options).')
+  infill.summary.df$post.anomalies = sapply(data.brick, num.NAs)
+
+  # Infill variables using formula.
+  if (any(vars %in% names(infilling.options))) {
+    message('   ... Infilling gaps using formula.')
+    data.brick  <- .do_infilling(data.brick, timepoints2Extract, infilling.options)
+  } else
+    message('   ... Skipping infilling of gaps (because extracted variables are not listed in infilling.options).')
+  infill.summary.df$post.infilling = sapply(data.brick, num.NAs)
+
+  # Again remove anomalies.
+  if ('anomalies' %in% names(infilling.options)) {
+    message('   ... Re-checking for data anomalies.')
+    data.brick  <- .remove_anomalies(data.brick, time.points, infilling.options$anomalies)
+  } else
+    message('   ... Skipping re-checking of anomalies (because "anomalies" not listed in infilling.options).')
+  infill.summary.df$post.remaining.anomalies = sapply(data.brick, num.NAs)
+
+  # Infill remaining gaps using temporal averages.
+  if ('other' %in% names(infilling.options)) {
+    message('   ... Infilling remaining gaps using time-averaging.')
+    data.brick = mapply(.do_infilling_timeavg,
                         data.brick,
                         time.points=timepoints2Extract,
-                        MoreArgs = list(fn=missing.method[3]),
+                        MoreArgs = list(fn=infilling.options$other),
                         SIMPLIFY = F
     )
-    infill.summary.df$post.backfilling = sapply(data.brick, num.NAs)
-  } else {
-    message('   ... Skipping backfilling dates prior to the start of observations.')
-  }
+  } else
+    message('   ... Skipping infilling using temporal averages (because "other" not listed in infilling.options).')
+  infill.summary.df$post.infilling.timeavg = sapply(data.brick, num.NAs)
+
   message('    Summary of NAs initially, and after each step.')
   print(infill.summary.df)
+  # --------------
 
   # Built list of time steps labels each variable. Used for aggregation.
   vars.timesteps = as.list(vars.extract.summary$time.step)

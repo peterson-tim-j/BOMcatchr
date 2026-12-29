@@ -16,7 +16,7 @@ extract_data(
   temporal.fn.inner = "mean",
   spatial.fn = "var",
   interp.method = "",
-  missing.method = c("5", "linear", "mean"),
+  infilling.options = extract_infill_options(),
   DEM.res = 10,
   force_HDD = F
 )
@@ -31,9 +31,7 @@ extract_data(
 \item{vars}{is a vector of variables names to extract. The available variables are: daily daily maximum temperature, minimum temperature,
 daily precipitation, daily precipitation root-mean-square-error (RMSE), monthly precipitation, daily 9am and 3pm vapour pressure grids and
 daily solar radiation and evapotranspiration. The input vector for these options are \code{c('tmax', 'tmin', 'precip', 'precip.RMSE', 'precip.monthly',
-'vprp_9am', 'vprp_3pm', 'solarrad', 'et')}. Importantly, the input \code{et} is calculated from the available gridded data (see \code{ET.} inputs below).
-To calculate the ET, all of the required inputs for the calculation ET must also be extracted (i.e. the input for such would generally be
-\code{c('tmax', 'tmin', 'precip', 'vprp_3pm', 'solarrad', 'et')}. Any or all of the defaults are available. The default \code{''} and this will result in
+'vprp_9am', 'vprp_3pm', 'solarrad')}. The default \code{''} and this will result in
 all of the variables in the netCDF file and provided by \code{rownames(BOMcatchr::grid_summary(ncdfFilename))}.}
 
 \item{vars_derived}{list of lists providing the function name and inputs for derived variables. Each derived variable is calculated at each grid cell
@@ -63,17 +61,8 @@ the spatial data is returned. The default is \code{var}.}
 \item{interp.method}{character string defining the method for interpolating the gridded data (see \code{terra::extract}). The options are: \code{'simple'}, \code{'bilinear'} and \code{''}. The default
 is \code{''}. This will set the interpolation to \code{'simple'} when \code{locations} is a polygon(s) and to \code{'bilinear'} when \code{locations} are points.}
 
-\item{missing.method}{three character vector for the settings to fill gaps in the source data. The three inputs control the following.
-# 1) the infilling of small holes in the source grids using focal(), which takes the mean of the non-NA surrounding grid cells. The user input controls the maximum hole size filled, in
-units of number of grid cells. Where the hole is greater than the input, a gap within the hole will remain. The default maximum hole size infilled is 5x5 grid cells.
-2) Gaps that remain after the hole infilling, or time steps with no observations, are interpolated over time. Only gaps with observations prior to the gap are interpolated.
-The interpolation method is user-defined and includes \code{'constant'}, \code{'linear'}, \code{'fmm'}, \code{'periodic'}, \code{'natural'}, \code{'monoH.FC'} and \code{'hyman'}.
-The default is \code{'linear'}. See \code{\link[stats]{approx}} and \code{\link[stats]{splinefun}} for details. 3) Gaps that remain (often due to the extraction date being prior to the
-start of the observation record of a variable) are estimated from, say, the mean for each day of the year. Specifically, the extracted observed data is
-allocated to each calender day. If, say, there are ten years of daily data then each day of the year will have ten observations. All gaps of the same corresponding calender day
-will then be assigned a value from a user-defined function from these observations (NB: when only one observed value exists for the day, then the observed value is returned).
-The default function is \code{mean}. Other standard functions (e.g. \code{median}) or user defined functions can be used.
-The default for this input is \code{c('5', 'linear', 'mean')}. All gap filling method can be turned off with the input \code{c('0', '', '')}, which is useful to identify the interpolated data points.}
+\item{infilling.options}{named list defining the settings to identify anomalies in the source data and infill the gaps and anomalies using formula or averages.
+The default is given by the function \code{extract_infill_options}.}
 
 \item{DEM.res}{is the zoom resolution for the land surface elevation and is required to calculate the ET. \code{elevatr} package is used to extract elevation (metres) from
 AWS Open Data Terrain Tiles. This input controls the zoom resolution. Higher values increase accuracy, but are significantly slower. See details. Default is 10.}
@@ -107,6 +96,18 @@ returns NA if there are <2 grid cells in the catchment boundary.
 
 Also, when "locations" are points (not polygons), then the netCDF grids are interpolate using the \code{interp.method} method.
 
+Anomalies and data gaps in the extracted data are identified and handled using
+the methods defined by the input \code{infilling.options}. The default options
+provided by the function \code{extract_infill_options} detail the criteria for
+non-anomalous data the formula used for infilling gaps and back-casting beyond
+the start of the observational record. Only extracted data is used to make infill
+estimates, not prior infilled values. If the extracted data required for an
+infilling formula does not exist at a time point, then the time point will be
+infilled using the time-averaging infilling method defined by the input \code{other}.
+To not check a variable for anomalies, remove the variable from the list in
+\code{$anomalies}. To not infill a variable remove it and \code{other} from
+the list.
+
 The derived variables are calculated at each grid cell and spatially and temporally aggregated like \code{vars}. Below is a description
 of inbuilt derived functions and the input list item for \code{vars_derived}. See the vignettes for detailed examples.
 \itemize{
@@ -128,16 +129,16 @@ of inbuilt derived functions and the input list item for \code{vars_derived}. Se
  \code{ list( FUN = 'ET_MortonCRWE', ET_Mortons_est = 'shallow lake ET', ET_missing_method = 'DoY average', ET_abnormal_method = 'DoY average', ET_constants = constants, ET_timestep = 'monthly')}.}
 }
 
-The derived ET variables are calculated at a user defined calculation time-step; that is the \code{ET.timestep} defines the
-time step at which the estimates are derived and this differs from the output timestep as defined by \code{temporal.fn.outer}). When \code{ET.timestep} is monthly or annual then
-the ET estimate is linearly interpolated to a daily time step (using zoo:na.spline()) and then constrained to >=0.
-
 In calculating ET, the input data is pre-processed using Evapotranspiration::ReadInputs() such that missing days, missing entries and abnormal values are interpolated
 (by default) with the former two interpolated using the "DoY average", i.e. replacement with same day-of-the-year average. Additionally, when solar
 radiation is required for the ET function, data is only available from 1/1/1990. To derive ET values <1990, the average solar radiation for each day of the year from
 1/1/990 to "extractTo" is derived (i.e. 365 values) and then applied to each day prior to 1990. Importantly, in this situation the estimates of ET <1990
 are dependent upon the end date extracted. Re-running the estimation of ET with a later extractTo data will change the estimates of ET
 prior to 1990.
+
+The derived ET variables are calculated at a user defined calculation time-step; that is the \code{ET.timestep} defines the
+time step at which the estimates are derived and this differs from the output timestep as defined by \code{temporal.fn.outer}). When \code{ET.timestep} is monthly or annual then
+the ET estimate is linearly interpolated to a daily time step (using zoo:na.spline()) and then constrained to >=0.
 
 Some measures of ET require land surface elevation. Here, elevation at the centre of each 0.05 degree grid cell is obtained using the \code{elevatr} package, which here uses data from the
 Amazon Web Service (AWS) Open Data Terrain Tiles. The data sources change with the user set \code{DEM.res} zoom. The options are
@@ -193,4 +194,5 @@ unlink(ncdfFilename)
 \code{\link{grid_ages}} for summarising the dates the gridded data was created by the BoM and downloaded, and what needs updating.
 \code{\link{extract_nstations}} for extracting the number of weather stations used at each time point to create the grids.
 \code{\link{extract_locations}} to get spatial data of catchment boundaries, rivers, etc.
+\code{\link{extract_infill_options}} for details of the data error handling.
 }
