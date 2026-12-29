@@ -114,7 +114,8 @@
     # Check required columns exist
     cols_req = c('ncols', 'nrows', 'xllcenter', 'yllcenter', 'cellsize', 'nodata_value')
     if (!(all(cols_req %in%  headerData_df[ , 'lbl'])))
-      .pretty_stop(cat('Unexpected error. ASCII raster grid doesnt not contain the following required fields:',cols_req))
+      .pretty_stop(paste('Unexpected error. ASCII raster grid doesnt not contain the following required fields:',
+                         paste(cols_req, collapse=', ')))
 
     headerData = headerData_df[, 'val']
     names(headerData) = headerData_df[, 'lbl']

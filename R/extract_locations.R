@@ -188,7 +188,8 @@ extract_locations <- function(type= NA,
         # Check if id values are in the corresponding field.
         indx = id %in% terra::values(v[,fname])[,1]
         if (any(!indx))
-          .pretty_stop(cat('The folowing id value are not in the spatial data:', id[!indx]))
+          .pretty_stop(paste('The folowing id value are not in the spatial data:',
+                             paste(id[!indx], collapse=', ')))
 
         # Buid where filter
         if (all(is.character(id))) {

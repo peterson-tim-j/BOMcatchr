@@ -32,7 +32,8 @@ extract_nstations <- function(ncfile,
   } else {
     ind = !(vars %in% row.names(data.existing))
     if (any(ind))
-      .pretty_stop(cat('The following vars are not in the build netCDF file:', vars[ind]))
+      .pretty_stop(paste('The following vars are not in the build netCDF file:',
+                         paste(vars[ind], collapse=', ')))
   }
 
   # open netcdf file
