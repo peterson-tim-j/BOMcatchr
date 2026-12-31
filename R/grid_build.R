@@ -698,6 +698,11 @@ grid_build <- function(
     timepoints2Update = .get_ncdf_dates(updateFrom, updateTo, ivar.timestep)
     ntimepoints2Update = length(timepoints2Update)
 
+    # Initialise start and end dates denoting the first successful time point
+    # imported to the netcDF.
+    import.start_date = as.Date("9999-12-31",'%Y-%m-%d')
+    import.end_date = as.Date("0000-1-1",'%Y-%m-%d')
+
     # Add date to output df
     if ( nrow(buildSummary[[ ivar.timestep ]]) ==0 )
       buildSummary[[ ivar.timestep ]][1:ntimepoints2Update,'date'] = timepoints2Update
@@ -737,7 +742,6 @@ grid_build <- function(
                                 noData=gridgeo[ivar,]$nodata)
 
           # Find index to the date to update within the net CDF grid
-          # Get index to required netCDF layers
           ind = .get_ncdf_date_index(gridgeo[ivar,]$time.datum,
                                      timepoints2Update[i])
 
@@ -773,10 +777,20 @@ grid_build <- function(
                               count = 1,
                               na.mode=1)
 
+          # Update successful dates imported.
+          if (import.start_date > timepoints2Update[i])
+            import.start_date <- timepoints2Update[i]
+          if (import.end_date < timepoints2Update[i])
+            import.end_date <- timepoints2Update[i]
+
+          # Return  no error
           FALSE
         },error = function(cond) {
+          # Return error
           TRUE
         })
+
+        # Handle recording of errors.
         if (var.failed == T) {
           buildSummary[[ ivar.timestep ]][i, ivar] = -2
           has_errors = T
@@ -803,26 +817,25 @@ grid_build <- function(
     ncdf.end_date = as.Date(ncdf.end_date, '%Y-%m-%d')
 
     # Update start and end dates of the available data
-    if ( ncdf.start_date == as.Date("0000-1-1",'%Y-%m-%d') ||
-         timepoints2Update[1] < ncdf.start_date) {
+    if ( ncdf.start_date == as.Date("0000-1-1",'%Y-%m-%d') || import.start_date < ncdf.start_date) {
 
       # If monthly, shift to the start of the month
       if (ivar.timestep == 'months')
-        timepoints2Update[1] = as.Date(format( as.Date(timepoints2Update[1],'%Y-%m-%d'),"%Y-%m-01"))
+        import.start_date = as.Date(format( as.Date(import.start_date,'%Y-%m-%d'),"%Y-%m-01"))
 
       RNetCDF::att.put.nc(igrp,
                           ivar,
                           'Start_date',
                           "NC_CHAR",
-                          format.Date(timepoints2Update[1],'%Y-%m-%d') )
+                          format.Date(import.start_date,'%Y-%m-%d') )
     }
 
-    if ( ncdf.end_date == as.Date("9999-12-31",'%Y-%m-%d') || timepoints2Update[ntimepoints2Update] > ncdf.end_date)
+    if ( ncdf.end_date == as.Date("9999-12-31",'%Y-%m-%d') || import.end_date > ncdf.end_date)
       RNetCDF::att.put.nc(igrp,
                           ivar,
                           'End_date',
                           "NC_CHAR",
-                          format.Date(timepoints2Update[ntimepoints2Update],'%Y-%m-%d'))
+                          format.Date(import.end_date,'%Y-%m-%d'))
   }
 
   # Close the file, writing data to disk
@@ -834,8 +847,8 @@ grid_build <- function(
 
   message('Data file construction FINISHED.')
   if (has_errors) {
-    message('WARNING: Some errors were encountered downloading and/or importing the data.')
-    message('         Check the output list variable for details.')
+    message('WARNING: Errors were encountered downloading and/or importing the data.')
+    message('         Check the output list variable for details of the errors.')
   } else
     message('Zero errors were encountered downloading and/or importing the data.')
 
